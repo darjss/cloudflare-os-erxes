@@ -43,7 +43,8 @@
   "services": [
     {
       "binding": "GATEKEEPER_ERXES",
-      "service": "gatekeeper-erxes"
+      "service": "gatekeeper-erxes",
+      "entrypoint": "GatekeeperVendor"
     }
   ],
   "vars": {
