@@ -233,6 +233,21 @@ function gatewayNativeModel(config: AiModelConfig, gatewayUrl: string): Model<Ap
         ...window,
         compat: workersAiCompat(catalog),
       };
+    case "kimi":
+      return {
+        id: config.model,
+        name: catalog?.name ?? config.model,
+        api: "anthropic-messages",
+        provider: "kimi-coding",
+        baseUrl: `${gatewayUrl}/custom-kimi-coding/coding`,
+        reasoning: catalog?.reasoning ?? true,
+        input: catalog?.input ?? ["text", "image"],
+        cost: catalog?.cost ?? ZERO_COST,
+        ...window,
+        headers: catalog?.headers ?? { "User-Agent": "KimiCLI/1.5" },
+        thinkingLevelMap: catalog?.thinkingLevelMap,
+        compat: catalog?.compat,
+      };
     default:
       return undefined;
   }
@@ -344,9 +359,13 @@ function makeHandle(args: HandleArgs): ModelHandle {
 export function getModel(env: Cloudflare.Env, config: AiModelConfig,
                          initiator: AiChatAuthorInfo,
                          options: ModelRoutingOptions = {}): ModelHandle {
-  // Kimi For Coding has no native AI Gateway route, so it always uses its configured API key.
+  // Kimi's firewall blocks direct requests from Workers. Route it through the deployment's
+  // custom AI Gateway provider when this deployment offers Kimi, while keeping the user's key.
   if (config.provider === "kimi") {
-    return getModelDirect(config, options.sessionAffinity);
+    const gateway = getAiGatewayConfig(env);
+    return gateway?.providers.has("kimi")
+      ? getModelViaGateway(gateway, config, initiator, options)
+      : getModelDirect(config, options.sessionAffinity);
   }
 
   // BYOK: a connected user's own Cloudflare account pays for providers supported by AI Gateway.
@@ -464,6 +483,7 @@ function getModelViaGateway(
     );
   }
 
+  const usesConfiguredKey = config.provider === "kimi";
   return makeHandle({
     model,
     // The google API impl requires an apiKey (it doesn't recognize header-owned auth), and the
@@ -473,7 +493,10 @@ function getModelViaGateway(
     // documented stored-key flow for this SDK is to pass the *gateway token* as the SDK API key:
     // the gateway recognizes its own token there and applies the stored Google key instead.
     ...(config.provider === "google" ? { apiKey: gwConfig.apiToken } : {}),
-    headers: gatewayAuthHeaders,
+    ...(usesConfiguredKey ? { apiKey: config.apiToken } : {}),
+    headers: usesConfiguredKey
+      ? { "cf-aig-authorization": `Bearer ${gwConfig.apiToken}` }
+      : gatewayAuthHeaders,
     gatewayMetadata: metadata,
     sessionAffinity: options.sessionAffinity,
     aiGatewayLogRoute: logRoute(gateway),
