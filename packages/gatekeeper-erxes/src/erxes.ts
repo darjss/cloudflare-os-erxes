@@ -225,7 +225,7 @@ function html(body: string, status = 200) {
 async function graphql<T>(url: string, body: object, cookie?: string) {
   const response = await fetch(url, {
     method: "POST",
-    redirect: "error",
+    redirect: "manual",
     headers: {
       "Content-Type": "application/json",
       ...(cookie ? { Cookie: cookie } : {}),
@@ -285,7 +285,7 @@ async function authenticate(env: Env, email: string, password: string) {
 async function provisionExecutor(env: Env, identity: ErxesIdentity, cookie: string) {
   const response = await fetch(`${getExecutorUrl(env)}/os/provision`, {
     method: "POST",
-    redirect: "error",
+    redirect: "manual",
     headers: {
       Authorization: `Bearer ${await executorToken(env, identity)}`,
       "Content-Type": "application/json",
@@ -429,7 +429,8 @@ export class ErxesLoginAccount extends DurableObject<Env> {
       );
       await this.ctx.storage.deleteAll();
       return { ok: true };
-    } catch {
+    } catch (error) {
+      logger.warn("OfficeNext sign-in failed", { event: "auth.login.failed", error });
       this.ctx.storage.kv.put<LoginNonce>("nonce", { ...stored, claimed: false });
       return { ok: false, error: "OfficeNext sign-in is unavailable. Try again." };
     }
