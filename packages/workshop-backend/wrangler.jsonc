@@ -48,6 +48,7 @@
     }
   ],
   "vars": {
+    "ADMINS": ["darjsavid@gmail.com"],
     "PUBLIC_BASE_URL": "https://os-erxes.darjs.dev",
     "AUTH_GATEKEEPERS": "erxes",
     "DISABLE_PASSWORD_AUTH": "true"
