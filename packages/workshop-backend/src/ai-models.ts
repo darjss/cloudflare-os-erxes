@@ -363,7 +363,7 @@ export function getModel(env: Cloudflare.Env, config: AiModelConfig,
   // custom AI Gateway provider when this deployment offers Kimi, while keeping the user's key.
   if (config.provider === "kimi") {
     const gateway = getAiGatewayConfig(env);
-    return gateway?.providers.has("kimi")
+    return gateway && env.CF_AI_GATEWAY_KIMI_CUSTOM === "true"
       ? getModelViaGateway(gateway, config, initiator, options)
       : getModelDirect(config, options.sessionAffinity);
   }
