@@ -7,6 +7,9 @@
   },
   "compatibility_date": "2026-02-02",
   "compatibility_flags": ["allow_irrevocable_stub_storage", "global_fetch_strictly_public"],
+  "rules": [
+    { "type": "Text", "globs": ["**/*.svg"], "fallthrough": false }
+  ],
   "migrations": [
     {
       "tag": "v0",

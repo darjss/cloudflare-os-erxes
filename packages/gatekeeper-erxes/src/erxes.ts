@@ -9,6 +9,7 @@ import type { McpLogFields } from "@gadgets/mcp-shared/log";
 import { generateSessionTypes, sessionTypeName } from "@gadgets/mcp-shared/schema-to-ts";
 import { sameEndpoint, type ToolScope } from "@gadgets/mcp-shared/scope";
 import { McpSessionBase } from "@gadgets/mcp-shared/session";
+import ERXES_LOGO_SVG from "./erxes-logo.svg";
 import type { ServerTrust } from "@gadgets/mcp-shared/tools";
 import { hostOf } from "@gadgets/mcp-shared/util";
 import {
@@ -34,7 +35,7 @@ const SERVER_NAME = "Executor";
 const SCOPE: ToolScope = {};
 const TRUST: ServerTrust = "byo";
 const LOGO = {
-  url: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%235B5BD6'/%3E%3Cpath d='M17 18h30v8H27v7h17v8H27v7h20v8H17z' fill='white'/%3E%3C/svg%3E",
+  url: `data:image/svg+xml,${encodeURIComponent(ERXES_LOGO_SVG)}`,
 };
 
 const logger = createLogger<McpLogFields>({
@@ -176,24 +177,27 @@ function loginPage(action: string, error?: string) {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sign in with OfficeNext</title>
+  <title>Sign in with erxes</title>
   <style>
     :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
     body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: Canvas; color: CanvasText; }
     main { width: min(360px, calc(100vw - 32px)); }
+    .logo { width: 28px; height: 40px; margin-bottom: 20px; }
+    .logo svg { display: block; width: 100%; height: 100%; }
     h1 { margin: 0 0 8px; font-size: 24px; }
     p { margin: 0 0 20px; color: GrayText; }
     label { display: grid; gap: 6px; margin: 14px 0; font-weight: 600; }
     input, button { box-sizing: border-box; width: 100%; min-height: 44px; border-radius: 8px; font: inherit; }
     input { border: 1px solid GrayText; padding: 10px 12px; background: Field; color: FieldText; }
-    button { margin-top: 8px; border: 0; padding: 10px 14px; background: #5b5bd6; color: white; font-weight: 700; cursor: pointer; }
+    button { margin-top: 8px; border: 0; padding: 10px 14px; background: #4f46e5; color: white; font-weight: 700; cursor: pointer; }
     .error { color: #c53030; }
   </style>
 </head>
 <body>
   <main>
-    <h1>Sign in with OfficeNext</h1>
-    <p>Signing in also connects OfficeNext to Executor for agent use.</p>
+    <div class="logo" aria-hidden="true">${ERXES_LOGO_SVG}</div>
+    <h1>Sign in with erxes</h1>
+    <p>Signing in also connects erxes to Executor for agent use.</p>
     ${errorHtml}
     <form method="post" action="${escapeHtml(action)}">
       <label>Email<input name="email" type="email" autocomplete="username" required autofocus></label>
@@ -254,7 +258,7 @@ async function authenticate(env: Env, email: string, password: string) {
 
   const setCookie = login.response.headers.get("set-cookie") ?? "";
   const token = /(?:^|[,;]\s*)auth-token=([^;,\s]+)/.exec(setCookie)?.[1];
-  if (!token) throw new Error("OfficeNext did not return an auth cookie.");
+  if (!token) throw new Error("erxes did not return an auth cookie.");
 
   const cookie = `auth-token=${token}`;
   const currentUser = await graphql<{
@@ -339,13 +343,13 @@ export default {
 export class GatekeeperVendor extends WorkerEntrypoint<Env> implements GatekeeperVendorInterface {
   async describe(): Promise<VendorDescription> {
     return {
-      displayName: "OfficeNext",
+      displayName: "erxes",
       url: "https://officenext.erxes.io/",
       logo: LOGO,
-      color: "#5b5bd6",
-      tagline: "Sign in and use OfficeNext through Executor",
+      color: "#4f46e5",
+      tagline: "Sign in and use erxes through Executor",
       description:
-        "Sign in with your OfficeNext account. The same sign-in connects your OfficeNext data " +
+        "Sign in with your erxes account. The same sign-in connects your erxes data " +
         "to your private Executor account for agent use.",
       providesAuth: true,
     };
@@ -430,9 +434,9 @@ export class ErxesLoginAccount extends DurableObject<Env> {
       await this.ctx.storage.deleteAll();
       return { ok: true };
     } catch (error) {
-      logger.warn("OfficeNext sign-in failed", { event: "auth.login.failed", error });
+      logger.warn("erxes sign-in failed", { event: "auth.login.failed", error });
       this.ctx.storage.kv.put<LoginNonce>("nonce", { ...stored, claimed: false });
-      return { ok: false, error: "OfficeNext sign-in is unavailable. Try again." };
+      return { ok: false, error: "erxes sign-in is unavailable. Try again." };
     }
   }
 
@@ -449,7 +453,7 @@ export class ErxesLoginAccount extends DurableObject<Env> {
   async connection(endpoint: string) {
     const identity = this.identity();
     if (!identity || this.ctx.storage.kv.get<boolean>("credentialsExpired")) {
-      throw new Error("Sign in to OfficeNext again.");
+      throw new Error("Sign in to erxes again.");
     }
     const expected = executorMcpUrl(this.env);
     if (!sameEndpoint(endpoint, expected)) {
@@ -483,7 +487,7 @@ export class ErxesUser extends WorkerEntrypoint<Env, ErxesUserProps> implements 
 
   async describe(): Promise<AccountDescription> {
     const identity = await this.#account().identity();
-    if (!identity) throw new Error("Sign in to OfficeNext again.");
+    if (!identity) throw new Error("Sign in to erxes again.");
     return {
       displayName: identity.email,
       uniqueName: `${identity.tenant}:${identity.userId}`,
@@ -531,7 +535,7 @@ export class ErxesUser extends WorkerEntrypoint<Env, ErxesUserProps> implements 
   }
 
   reconnect(): Promise<{ url: string }> {
-    throw new Error("Sign in to OfficeNext again.");
+    throw new Error("Sign in to erxes again.");
   }
 
   @skipRpcValidation()
@@ -588,7 +592,7 @@ export class ExecutorGatekeeper
     return {
       url: this.ctx.props.endpoint,
       title: this.ctx.props.serverName,
-      snippet: `${tools.length} Executor tools for your OfficeNext account.`,
+      snippet: `${tools.length} Executor tools for your erxes account.`,
       suggestedBindingName: "EXECUTOR",
       tsType: sessionTypeName(SERVER_ID, this.ctx.props.endpoint),
     };
@@ -624,7 +628,7 @@ export class ExecutorGatekeeper
     if (generation !== 0 || !sameEndpoint(endpoint, this.ctx.props.endpoint)) return;
     this.ctx.storage.kv.delete("mcpSessionId");
     await this.#loginAccount().executorCredentialsExpired();
-    this.log.warn("Executor rejected the OfficeNext account", {
+    this.log.warn("Executor rejected the erxes account", {
       event: "executor.credentials.rejected",
     });
   }
