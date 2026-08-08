@@ -39,8 +39,18 @@
   },
 
   // Gatekeeper service bindings and the Workers AI binding are dynamically
-  // added by run-dev-server.js (for dev) and generate-wrangler-prod.js (for
-  // production).
+  // added by run-dev-server.js (for dev) and the deploy service (for production).
+  "services": [
+    {
+      "binding": "GATEKEEPER_ERXES",
+      "service": "gatekeeper-erxes"
+    }
+  ],
+  "vars": {
+    "PUBLIC_BASE_URL": "https://os-erxes.darjs.dev",
+    "AUTH_GATEKEEPERS": "erxes",
+    "DISABLE_PASSWORD_AUTH": "true"
+  },
 
   "migrations": [
     {
@@ -64,10 +74,12 @@
   "kv_namespaces": [
     {
       "binding": "BLUEPRINTS",
+      "id": "072e7c700aa34aebb88ce673826e1924",
       "preview_id": "gadgets-blueprint-metadata"
     },
     {
       "binding": "AVATARS",
+      "id": "36741d39f31a480495bb55cd2466300a",
       "preview_id": "gadgets-avatars"
     }
   ],
