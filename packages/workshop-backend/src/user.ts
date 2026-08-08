@@ -61,6 +61,11 @@ function areCredentialsValid(record: ConnectedAccountRecord): boolean {
 // Vendor id of the Cloudflare gatekeeper (the suffix of GATEKEEPER_CLOUDFLARE, lowercased). The AI
 // Gateway billing flow is Cloudflare-specific, so several places key off this literal.
 export const CLOUDFLARE_VENDOR_ID = "cloudflare";
+export const ERXES_VENDOR_ID = "erxes";
+
+export function loginCreatesConnectedAccount(vendorId: string) {
+  return vendorId === CLOUDFLARE_VENDOR_ID || vendorId === ERXES_VENDOR_ID;
+}
 
 export type UserAiModelRecord = {
   profile: AiChatAuthorInfo;
@@ -1510,10 +1515,9 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
     return record.account.startResourceConfigurator(resourceUrlPattern);
   }
 
-  // Persist a connected gatekeeper account that was established during sign-in (rather than via the
-  // usual logged-in connectAccount flow). Used for providers like Cloudflare where signing in also
-  // links the account for AI Gateway billing: the login callback resolves this user by verified
-  // email, then calls here to store the full-scope grant.
+  // Persist a connected gatekeeper account that was established during sign-in rather than through
+  // the usual logged-in connectAccount flow. The login callback resolves the user by verified email,
+  // then calls here to store the full account capability.
   async linkConnectedAccountFromLogin(
       account: Fetcher<GatekeeperUser>, vendorId: string, expiresAt?: Date): Promise<void> {
     let description = await account.describe();
