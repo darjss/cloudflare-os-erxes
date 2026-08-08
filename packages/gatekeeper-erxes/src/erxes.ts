@@ -417,20 +417,28 @@ export class ErxesLoginAccount extends DurableObject<Env> {
       const callback = this.ctx.storage.kv.get<Fetcher<GatekeeperConnectCallback>>("callback");
       if (!callback) return { ok: false, error: "This sign-in link has expired." };
 
-      this.ctx.storage.kv.put("identity", authenticated.identity);
-      this.ctx.storage.kv.put("credentialsExpired", false);
-      this.ctx.storage.kv.delete("nonce");
-      await this.ctx.storage.deleteAlarm();
-      await callback.complete(
-        this.ctx.exports.ErxesUser({
-          props: { accountId: this.ctx.id.toString() },
-        }),
+      const accountId = this.ctx.exports.ErxesLoginAccount.idFromName(
+        `${authenticated.identity.tenant}:${authenticated.identity.userId}`,
       );
+      await this.ctx.exports.ErxesLoginAccount.get(accountId).activate(
+        authenticated.identity,
+        callback,
+      );
+      await callback.complete(
+        this.ctx.exports.ErxesUser({ props: { accountId: accountId.toString() } }),
+      );
+      await this.ctx.storage.deleteAll();
       return { ok: true };
     } catch {
       this.ctx.storage.kv.put<LoginNonce>("nonce", { ...stored, claimed: false });
       return { ok: false, error: "OfficeNext sign-in is unavailable. Try again." };
     }
+  }
+
+  activate(identity: ErxesIdentity, callback: Fetcher<GatekeeperConnectCallback>) {
+    this.ctx.storage.kv.put("identity", identity);
+    this.ctx.storage.kv.put("callback", callback);
+    this.ctx.storage.kv.put("credentialsExpired", false);
   }
 
   identity() {

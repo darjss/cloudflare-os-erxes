@@ -1531,15 +1531,17 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
     if (uniqueName) {
       let existing = this.#findConnectedAccountByIdentity(vendorId, uniqueName);
       if (existing) {
-        // Drop the now-stale grant (a separate gatekeeper-side object from the fresh one), then point
-        // the existing record — keeping its id, so UI references stay stable — at the fresh grant.
-        try {
-          await existing.account.revoke();
-        } catch (err) {
-          logger.error("failed to revoke stale grant; replacing anyway", {
-            event: "account.stale.grant.revoke.failed",
-            accountId: existing.id, vendorId, error: err,
-          });
+        // Erxes reuses one stable account capability and updates its credential in place. Other
+        // providers mint a new grant, so revoke their stale capability before replacing it.
+        if (vendorId !== ERXES_VENDOR_ID) {
+          try {
+            await existing.account.revoke();
+          } catch (err) {
+            logger.error("failed to revoke stale grant; replacing anyway", {
+              event: "account.stale.grant.revoke.failed",
+              accountId: existing.id, vendorId, error: err,
+            });
+          }
         }
         existing.account = account;
         existing.description = description;
