@@ -51,10 +51,7 @@
     "ADMINS": ["amaraaamka0404@gmail.com"],
     "PUBLIC_BASE_URL": "https://os-erxes.darjs.dev",
     "AUTH_GATEKEEPERS": "erxes",
-    "DISABLE_PASSWORD_AUTH": "true",
-    "CF_AI_GATEWAY": "erxes-os-ai",
-    "CF_AI_GATEWAY_ACCOUNT_ID": "8752869fa1eec4bbfc9c6f4f64fd3bfe",
-    "CF_AI_GATEWAY_KIMI_CUSTOM": "true"
+    "DISABLE_PASSWORD_AUTH": "true"
   },
 
   "migrations": [
