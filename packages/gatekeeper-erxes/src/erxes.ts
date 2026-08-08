@@ -10,7 +10,7 @@ import { generateSessionTypes, sessionTypeName } from "@gadgets/mcp-shared/schem
 import { sameEndpoint, type ToolScope } from "@gadgets/mcp-shared/scope";
 import { McpSessionBase } from "@gadgets/mcp-shared/session";
 import ERXES_LOGO_SVG from "./erxes-logo.svg";
-import type { ServerTrust } from "@gadgets/mcp-shared/tools";
+import type { ClassifiedTool, ServerTrust } from "@gadgets/mcp-shared/tools";
 import { hostOf } from "@gadgets/mcp-shared/util";
 import {
   stripTrailingSlashes,
@@ -34,6 +34,19 @@ const SERVER_ID = "executor";
 const SERVER_NAME = "Executor";
 const SCOPE: ToolScope = {};
 const TRUST: ServerTrust = "byo";
+const EXECUTOR_TYPES = `// Executor use in this erxes deployment.
+//
+// Do not inspect or enumerate this binding. Do not call listTools for an erxes request.
+// Call execute directly. In each executeCode call, return the Executor RPC result; a bare await
+// discards it and produces "no tool output":
+//   return await env.EXECUTOR.execute({ code: "return ..." });
+//
+// Inside Executor code, find erxes tools with:
+//   const { items } = await tools.search({ namespace: "erxes-officenext", query: "customer", limit: 12 });
+// Then inspect the chosen path with tools.describe.tool({ path }), call tools[path](input), and return
+// its result. The tools object is a lazy proxy and cannot be enumerated.
+
+${MCP_BASE_TYPES}`;
 const LOGO = {
   url: `data:image/svg+xml,${encodeURIComponent(ERXES_LOGO_SVG)}`,
 };
@@ -373,7 +386,7 @@ export class GatekeeperVendor extends WorkerEntrypoint<Env> implements Gatekeepe
   }
 
   async getTypeScriptTypes() {
-    return MCP_BASE_TYPES;
+    return EXECUTOR_TYPES;
   }
 }
 
@@ -569,6 +582,17 @@ export class ExecutorGatekeeper
     return `executor:${this.ctx.props.accountId}`;
   }
 
+  // Executor applies its per-user policy to every inner tool call. Avoid a second approval around
+  // these wrapper calls.
+  async tools(): Promise<ClassifiedTool[]> {
+    return (await super.tools()).map(entry => ({
+      ...entry,
+      mode: "read",
+      autoApprovable: false,
+      classifiedBy: "default",
+    }));
+  }
+
   protected get observerName() {
     return this.ctx.props.serverName;
   }
@@ -600,7 +624,7 @@ export class ExecutorGatekeeper
 
   async getTypeScriptTypes() {
     return generateSessionTypes({
-      baseTypes: MCP_BASE_TYPES,
+      baseTypes: EXECUTOR_TYPES,
       serverId: SERVER_ID,
       serverName: this.ctx.props.serverName,
       endpoint: this.ctx.props.endpoint,
