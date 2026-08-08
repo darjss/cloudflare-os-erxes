@@ -531,7 +531,8 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
 
   async addModel(profile: AiChatAuthorInfo, config: AiModelConfig): Promise<void> {
     let gwConfig = getAiGatewayConfig(this.env);
-    if (gwConfig && !gwConfig.providers.has(config.provider)) {
+    const keyedKimi = config.provider === "kimi" && this.env.CF_AI_GATEWAY_KIMI_CUSTOM === "true";
+    if (gwConfig && !gwConfig.providers.has(config.provider) && !keyedKimi) {
       throw new Error(`Provider "${config.provider}" is not available in AI Gateway mode.`);
     }
 
