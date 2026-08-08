@@ -6,13 +6,12 @@ import type {
 } from "@earendil-works/pi-ai";
 import { stream as anthropicMessagesStream } from "@earendil-works/pi-ai/api/anthropic-messages";
 import { stream as googleGenerativeAiStream } from "@earendil-works/pi-ai/api/google-generative-ai";
-import { stream as openaiCodexResponsesStream } from "@earendil-works/pi-ai/api/openai-codex-responses";
 import { stream as openaiCompletionsStream } from "@earendil-works/pi-ai/api/openai-completions";
 import { stream as openaiResponsesStream } from "@earendil-works/pi-ai/api/openai-responses";
 import { ANTHROPIC_MODELS } from "@earendil-works/pi-ai/providers/anthropic.models";
 import { CLOUDFLARE_WORKERS_AI_MODELS } from "@earendil-works/pi-ai/providers/cloudflare-workers-ai.models";
 import { GOOGLE_MODELS } from "@earendil-works/pi-ai/providers/google.models";
-import { OPENAI_CODEX_MODELS } from "@earendil-works/pi-ai/providers/openai-codex.models";
+import { KIMI_CODING_MODELS } from "@earendil-works/pi-ai/providers/kimi-coding.models";
 import { OPENAI_MODELS } from "@earendil-works/pi-ai/providers/openai.models";
 import { ApprovalQueue, Gatekeeper, ResourceDescription, stripTrailingSlashes } from '@gadgets/workshop-shared/gatekeeper';
 import { LanguageModelBinding } from "./ai-model-binding";
@@ -110,7 +109,6 @@ function buildMetadata(initiator: AiChatAuthorInfo, context?: GatewayMetadataCon
 // `providers/all`, which drags ~30 providers into the bundle).
 const API_STREAMS: Record<string, StreamFunction<Api, SimpleStreamOptions>> = {
   "anthropic-messages": anthropicMessagesStream as StreamFunction<Api, SimpleStreamOptions>,
-  "openai-codex-responses": openaiCodexResponsesStream as StreamFunction<Api, SimpleStreamOptions>,
   "openai-responses": openaiResponsesStream as StreamFunction<Api, SimpleStreamOptions>,
   "openai-completions": openaiCompletionsStream as StreamFunction<Api, SimpleStreamOptions>,
   "google-generative-ai": googleGenerativeAiStream as StreamFunction<Api, SimpleStreamOptions>,
@@ -124,9 +122,9 @@ function catalogModel(provider: AiModelConfig["provider"], modelId: string): Mod
   switch (provider) {
     case "anthropic": return (ANTHROPIC_MODELS as Record<string, Model<Api>>)[modelId];
     case "openai": return (OPENAI_MODELS as Record<string, Model<Api>>)[modelId];
-    case "openai-codex": return (OPENAI_CODEX_MODELS as Record<string, Model<Api>>)[modelId];
     case "google": return (GOOGLE_MODELS as Record<string, Model<Api>>)[modelId];
     case "cloudflare": return (CLOUDFLARE_WORKERS_AI_MODELS as Record<string, Model<Api>>)[modelId];
+    case "kimi": return (KIMI_CODING_MODELS as Record<string, Model<Api>>)[modelId];
     case "ollama": return undefined;
     default: return undefined;
   }
@@ -235,6 +233,21 @@ function gatewayNativeModel(config: AiModelConfig, gatewayUrl: string): Model<Ap
         ...window,
         compat: workersAiCompat(catalog),
       };
+    case "kimi":
+      return {
+        id: config.model,
+        name: catalog?.name ?? config.model,
+        api: "anthropic-messages",
+        provider: "kimi-coding",
+        baseUrl: `${gatewayUrl}/custom-kimi-coding/coding`,
+        reasoning: catalog?.reasoning ?? true,
+        input: catalog?.input ?? ["text", "image"],
+        cost: catalog?.cost ?? ZERO_COST,
+        ...window,
+        headers: catalog?.headers ?? { "User-Agent": "KimiCLI/1.5" },
+        thinkingLevelMap: catalog?.thinkingLevelMap,
+        compat: catalog?.compat,
+      };
     default:
       return undefined;
   }
@@ -285,8 +298,6 @@ function makeHandle(args: HandleArgs): ModelHandle {
   const apiExtras: Record<string, unknown> =
       args.model.api === "anthropic-messages"
           ? (anthropicCompat?.forceAdaptiveThinking === true ? { thinkingEnabled: true } : {}) :
-      args.model.api === "openai-codex-responses"
-          ? { reasoning: "medium", transport: "sse" } :
       args.model.api === "openai-responses" ? { reasoningEffort: "medium" } : {};
 
   const handle: ModelHandle = {
@@ -348,10 +359,13 @@ function makeHandle(args: HandleArgs): ModelHandle {
 export function getModel(env: Cloudflare.Env, config: AiModelConfig,
                          initiator: AiChatAuthorInfo,
                          options: ModelRoutingOptions = {}): ModelHandle {
-  // The demo's Codex model uses one deployment-wide ChatGPT subscription token. It cannot route
-  // through AI Gateway or a user's Cloudflare billing connection.
-  if (config.provider === "openai-codex") {
-    return getModelDirect(config, options.sessionAffinity);
+  // Kimi's firewall blocks direct requests from Workers. Route it through the deployment's
+  // custom AI Gateway provider when this deployment offers Kimi, while keeping the user's key.
+  if (config.provider === "kimi") {
+    const gateway = getAiGatewayConfig(env);
+    return gateway && env.CF_AI_GATEWAY_KIMI_CUSTOM === "true"
+      ? getModelViaGateway(gateway, config, initiator, options)
+      : getModelDirect(config, options.sessionAffinity);
   }
 
   // BYOK: a connected user's own Cloudflare account pays for providers supported by AI Gateway.
@@ -469,6 +483,7 @@ function getModelViaGateway(
     );
   }
 
+  const usesConfiguredKey = config.provider === "kimi";
   return makeHandle({
     model,
     // The google API impl requires an apiKey (it doesn't recognize header-owned auth), and the
@@ -478,7 +493,10 @@ function getModelViaGateway(
     // documented stored-key flow for this SDK is to pass the *gateway token* as the SDK API key:
     // the gateway recognizes its own token there and applies the stored Google key instead.
     ...(config.provider === "google" ? { apiKey: gwConfig.apiToken } : {}),
-    headers: gatewayAuthHeaders,
+    ...(usesConfiguredKey ? { apiKey: config.apiToken } : {}),
+    headers: usesConfiguredKey
+      ? { "cf-aig-authorization": `Bearer ${gwConfig.apiToken}` }
+      : gatewayAuthHeaders,
     gatewayMetadata: metadata,
     sessionAffinity: options.sessionAffinity,
     aiGatewayLogRoute: logRoute(gateway),
@@ -552,18 +570,19 @@ function getModelDirect(config: AiModelConfig, sessionAffinity?: string): ModelH
         apiKey: config.apiToken,
         sessionAffinity,
       });
-    case "openai-codex":
+    case "kimi":
       return makeHandle({
         model: {
           id: config.model,
           name: catalog?.name ?? config.model,
-          api: "openai-codex-responses",
-          provider: "openai-codex",
-          baseUrl: "https://chatgpt.com/backend-api",
-          reasoning: true,
+          api: "anthropic-messages",
+          provider: "kimi-coding",
+          baseUrl: config.apiUrl ?? "https://api.kimi.com/coding",
+          reasoning: catalog?.reasoning ?? true,
           input: catalog?.input ?? ["text", "image"],
-          cost: ZERO_COST,
+          cost: catalog?.cost ?? ZERO_COST,
           ...window,
+          headers: catalog?.headers ?? { "User-Agent": "KimiCLI/1.5" },
           thinkingLevelMap: catalog?.thinkingLevelMap,
           compat: catalog?.compat,
         },

@@ -72,20 +72,6 @@ export type UserAiModelRecord = {
   config: AiModelConfig;
 }
 
-const SHARED_CODEX_MODEL_ID = "gpt-5.5";
-
-function getSharedCodexModel(env: Cloudflare.Env): UserAiModelRecord | undefined {
-  if (!env.OPENAI_CODEX_ACCESS_TOKEN) return undefined;
-  return {
-    profile: { type: "agent", id: SHARED_CODEX_MODEL_ID, name: "GPT 5.5 Codex" },
-    config: {
-      provider: "openai-codex",
-      model: SHARED_CODEX_MODEL_ID,
-      apiToken: env.OPENAI_CODEX_ACCESS_TOKEN,
-    },
-  };
-}
-
 export type UserChatContext = {
   profile: AiChatAuthorInfo;
   aiModel?: UserAiModelRecord;
@@ -523,12 +509,10 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
 
   async listModels(): Promise<AiChatAuthorInfo[]> {
     let result: AiChatAuthorInfo[] = [];
-    const sharedCodex = getSharedCodexModel(this.env);
-    if (sharedCodex) result.push(sharedCodex.profile);
 
     // When AI Gateway mode is active, include all suggested models for enabled providers.
     let gwConfig = getAiGatewayConfig(this.env);
-    let gwModelIds = new Set<string>(sharedCodex ? [sharedCodex.profile.id] : []);
+    let gwModelIds = new Set<string>();
     if (gwConfig) {
       for (let entry of gwConfig.getModelList()) {
         result.push(entry);
@@ -536,9 +520,9 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
       }
     }
 
-    // Also include user-configured models, skipping built-ins and old Kimi demo records.
+    // Also include user-configured models, skipping any that duplicate a gateway model.
     for (let model of this.storage.aiModels.list()) {
-      if (!gwModelIds.has(model.profile.id) && (model.config.provider as string) !== "kimi") {
+      if (!gwModelIds.has(model.profile.id)) {
         result.push(model.profile);
       }
     }
@@ -547,7 +531,8 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
 
   async addModel(profile: AiChatAuthorInfo, config: AiModelConfig): Promise<void> {
     let gwConfig = getAiGatewayConfig(this.env);
-    if (gwConfig && !gwConfig.providers.has(config.provider)) {
+    const keyedKimi = config.provider === "kimi" && this.env.CF_AI_GATEWAY_KIMI_CUSTOM === "true";
+    if (gwConfig && !gwConfig.providers.has(config.provider) && !keyedKimi) {
       throw new Error(`Provider "${config.provider}" is not available in AI Gateway mode.`);
     }
 
@@ -556,10 +541,6 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
   }
 
   async deleteModel(id: string): Promise<void> {
-    if (getSharedCodexModel(this.env)?.profile.id === id) {
-      throw new Error("Cannot delete the shared Codex model.");
-    }
-
     // In AI Gateway mode, don't allow deleting built-in suggested models.
     let gwConfig = getAiGatewayConfig(this.env);
     if (gwConfig) {
@@ -579,8 +560,7 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
 
   async getQuickModel(): Promise<null | string> {
     let result = this.storage.quickModel.get();
-    if (result && (this.storage.aiModels.get(result) ||
-                   getSharedCodexModel(this.env)?.profile.id === result)) {
+    if (result && this.storage.aiModels.get(result)) {
       return result;
     } else {
       return null;
@@ -593,10 +573,9 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
 
   async setPreferredModel(id: string | null): Promise<void> {
     if (id !== null) {
-      // Validate that the model exists in the user's configured models or as a built-in model.
+      // Validate that the model exists in the user's configured models or as a gateway model.
       let gwConfig = getAiGatewayConfig(this.env);
-      let exists = !!this.storage.aiModels.get(id) || !!gwConfig?.resolveModel(id) ||
-          getSharedCodexModel(this.env)?.profile.id === id;
+      let exists = !!this.storage.aiModels.get(id) || !!gwConfig?.resolveModel(id);
       if (!exists) {
         throw new Error(`No such model: ${id}`);
       }
@@ -697,11 +676,8 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
       profile: this.storage.profile.get()
     };
     if (modelId) {
-      const sharedCodex = getSharedCodexModel(this.env);
-      if (sharedCodex?.profile.id === modelId) result.aiModel = sharedCodex;
-
       // In AI Gateway mode, resolve gateway models first.
-      if (!result.aiModel && gwConfig) {
+      if (gwConfig) {
         result.aiModel = gwConfig.resolveModel(modelId);
       }
       if (!result.aiModel) {
@@ -717,9 +693,7 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
     } else {
       let quickModelId = this.storage.quickModel.get();
       if (quickModelId) {
-        let quickModel = getSharedCodexModel(this.env)?.profile.id === quickModelId
-          ? getSharedCodexModel(this.env)
-          : this.storage.aiModels.get(quickModelId);
+        let quickModel = this.storage.aiModels.get(quickModelId);
         if (quickModel) {
           result.quickModel = quickModel.config;
         }
