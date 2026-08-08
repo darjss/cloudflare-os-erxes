@@ -37,9 +37,9 @@ const TRUST: ServerTrust = "byo";
 const EXECUTOR_TYPES = `// Executor use in this erxes deployment.
 //
 // Do not inspect or enumerate this binding. Do not call listTools for an erxes request.
-// Call execute directly. In each executeCode call, return the Executor RPC result; a bare await
-// discards it and produces "no tool output":
-//   return await env.EXECUTOR.execute({ code: "return ..." });
+// Call execute directly. executeCode only shows console output, so log the Executor RPC result:
+//   const result = await env.EXECUTOR.execute({ code: "return ..." });
+//   console.log(JSON.stringify(result));
 //
 // Inside Executor code, find erxes tools with:
 //   const { items } = await tools.search({ namespace: "erxes-officenext", query: "customer", limit: 12 });
