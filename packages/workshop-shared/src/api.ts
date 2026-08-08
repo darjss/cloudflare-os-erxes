@@ -916,8 +916,9 @@ export type CloudflareAccountOption = {
   accountName: string;
 };
 
-// Supported AI providers.
-export type AiModelProvider = "openai" | "anthropic" | "google" | "cloudflare" | "ollama";
+/** Supported AI providers. */
+export type AiModelProvider =
+  "openai" | "anthropic" | "google" | "cloudflare" | "kimi" | "ollama";
 
 // Information about the AI gateway configuration. Returned by `AuthenticatedApi.getAiConfig()`.
 export type AiGatewayInfo = {
@@ -982,6 +983,12 @@ export const SUGGESTED_MODELS: Record<
   },
   "google": {
     "gemini-3.6-flash": {name: "Gemini 3.6 Flash", contextWindow: 1048576},
+  },
+  "kimi": {
+    "k3": {name: "Kimi K3", contextWindow: 1048576, outputLimit: 131072},
+    "kimi-for-coding": {
+      name: "Kimi K2.7 Code", contextWindow: 262144, outputLimit: 32768,
+    },
   },
   "ollama": {
   },
