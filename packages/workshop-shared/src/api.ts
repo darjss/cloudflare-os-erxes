@@ -918,7 +918,7 @@ export type CloudflareAccountOption = {
 
 /** Supported AI providers. */
 export type AiModelProvider =
-  "openai" | "anthropic" | "google" | "cloudflare" | "kimi" | "ollama";
+  "openai" | "anthropic" | "google" | "cloudflare" | "deepseek" | "kimi" | "ollama";
 
 // Information about the AI gateway configuration. Returned by `AuthenticatedApi.getAiConfig()`.
 export type AiGatewayInfo = {
@@ -975,6 +975,10 @@ export const SUGGESTED_MODELS: Record<
     "claude-opus-5": {name: "Claude Opus 5", contextWindow: 1000000},
     "claude-sonnet-5": {name: "Claude Sonnet 5", contextWindow: 1000000},
     "claude-haiku-4-5": {name: "Claude Haiku 4.5", contextWindow: 200000},
+  },
+  "deepseek": {
+    "deepseek-v4-flash": {name: "DeepSeek V4 Flash", contextWindow: 1000000, outputLimit: 384000},
+    "deepseek-v4-pro": {name: "DeepSeek V4 Pro", contextWindow: 1000000, outputLimit: 384000},
   },
   "openai": {
     "gpt-5.6-sol": {name: "GPT 5.6 Sol", contextWindow: 1050000, outputLimit: 128000},
